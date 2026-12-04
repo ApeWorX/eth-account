@@ -101,6 +101,17 @@ def is_rlp_structured_access_list(val: Any) -> bool:
     return True
 
 
+def is_int_or_prefixed_hexstr_below(val: Any, bound: int) -> bool:
+    """Returns true if 'val' is an int or 0x-prefixed hexstr in [0, bound)."""
+    if not is_int_or_prefixed_hexstr(val):
+        return False
+    try:
+        value = to_int(val) if is_integer(val) else to_int(hexstr=val)
+    except ValueError:
+        return False
+    return 0 <= value < bound
+
+
 def is_rpc_structured_authorization_list(val: Any) -> bool:
     """Returns true if 'val' is a valid JSON-RPC structured access list."""
     if not is_list_like(val):
@@ -120,11 +131,11 @@ def is_rpc_structured_authorization_list(val: Any) -> bool:
         signer_s = d.get("s")
         if chain_id is None:
             return False
-        if not is_int_or_prefixed_hexstr(chain_id):
+        if not is_int_or_prefixed_hexstr_below(chain_id, 2**256):
             return False
         if nonce is None:
             return False
-        if not is_int_or_prefixed_hexstr(nonce):
+        if not is_int_or_prefixed_hexstr_below(nonce, 2**64):
             return False
         if not is_address(address):
             return False
@@ -134,11 +145,11 @@ def is_rpc_structured_authorization_list(val: Any) -> bool:
             return False
         if signer_r is None:
             return False
-        if not is_int_or_prefixed_hexstr(signer_r):
+        if not is_int_or_prefixed_hexstr_below(signer_r, 2**256):
             return False
         if signer_s is None:
             return False
-        if not is_int_or_prefixed_hexstr(signer_s):
+        if not is_int_or_prefixed_hexstr_below(signer_s, 2**256):
             return False
     return True
 
@@ -155,11 +166,11 @@ def is_rlp_structured_authorization_list(val: Any) -> bool:
         chain_id, address, nonce, y_parity, signer_r, signer_s = item
         if chain_id is None:
             return False
-        if not is_int_or_prefixed_hexstr(chain_id):
+        if not is_int_or_prefixed_hexstr_below(chain_id, 2**256):
             return False
         if nonce is None:
             return False
-        if not is_int_or_prefixed_hexstr(nonce):
+        if not is_int_or_prefixed_hexstr_below(nonce, 2**64):
             return False
         if not is_address(address):
             return False
@@ -169,11 +180,11 @@ def is_rlp_structured_authorization_list(val: Any) -> bool:
             return False
         if signer_r is None:
             return False
-        if not is_int_or_prefixed_hexstr(signer_r):
+        if not is_int_or_prefixed_hexstr_below(signer_r, 2**256):
             return False
         if signer_s is None:
             return False
-        if not is_int_or_prefixed_hexstr(signer_s):
+        if not is_int_or_prefixed_hexstr_below(signer_s, 2**256):
             return False
     return True
 

@@ -6,6 +6,7 @@ from eth_keys.datatypes import (
 from hexbytes import (
     HexBytes,
 )
+import rlp
 
 from eth_account.datastructures import (
     SignedSetCodeAuthorization,
@@ -529,6 +530,60 @@ def test_encode(test_case):
     raw_transaction = transaction.encode()
     actual = HexBytes(raw_transaction).to_0x_hex()
     assert actual == expected
+
+
+SET_CODE_ONE_AUTH = TEST_CASES[TEST_CASE_IDS.index("sc-one-auth")]
+
+
+def _set_authorization_field(raw_transaction, index, value):
+    # A set code transaction holds its authorization list at index 9, and each
+    # authorization is [chain_id, address, nonce, y_parity, r, s].
+    raw = HexBytes(raw_transaction)
+    fields = rlp.decode(raw[1:])
+    fields[9][0][index] = rlp.sedes.big_endian_int.serialize(value)
+    return HexBytes(raw[:1] + rlp.encode(fields))
+
+
+# EIP-7702: the transaction is invalid when an authorization field does not fit
+# chain_id < 2**256, nonce < 2**64, r < 2**256 and s < 2**256.
+@pytest.mark.parametrize(
+    "index, value",
+    [(0, 2**256), (2, 2**64), (4, 2**256), (5, 2**256)],
+    ids=["chain_id", "nonce", "r", "s"],
+)
+def test_decode_rejects_authorization_field_out_of_bounds(index, value):
+    raw_transaction = _set_authorization_field(
+        SET_CODE_ONE_AUTH["expected_raw_transaction"], index, value
+    )
+    with pytest.raises(
+        ValueError,
+        match="^provided object not formatted as rlp-structured authorization list$",
+    ):
+        TypedTransaction.from_bytes(raw_transaction)
+
+
+@pytest.mark.parametrize(
+    "index, value",
+    [(0, 2**256 - 1), (2, 2**64 - 1), (4, 2**256 - 1), (5, 2**256 - 1)],
+    ids=["chain_id", "nonce", "r", "s"],
+)
+def test_decode_encode_authorization_field_at_bound(index, value):
+    raw_transaction = _set_authorization_field(
+        SET_CODE_ONE_AUTH["expected_raw_transaction"], index, value
+    )
+    transaction = TypedTransaction.from_bytes(raw_transaction)
+    assert HexBytes(transaction.encode()) == raw_transaction
+
+
+def test_from_dict_rejects_authorization_nonce_of_2_pow_64():
+    transaction = dict(SET_CODE_ONE_AUTH["transaction"])
+    authorization = dict(transaction["authorizationList"][0], nonce=2**64)
+    transaction["authorizationList"] = [authorization]
+    with pytest.raises(
+        TypeError,
+        match=r"^Transaction had invalid fields: \{'authorizationList': .*\}$",
+    ):
+        TypedTransaction.from_dict(transaction)
 
 
 @pytest.mark.parametrize("test_case", TEST_CASES, ids=TEST_CASE_IDS)
