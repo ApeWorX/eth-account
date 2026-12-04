@@ -2,6 +2,9 @@ from typing import (
     cast,
 )
 
+from eth_keys.constants import (
+    SECPK1_N,
+)
 from eth_keys.datatypes import (
     PrivateKey,
 )
@@ -117,6 +120,15 @@ def extract_chain_id(raw_v: int) -> tuple[int | None, int]:
     else:
         (chain_id, v_bit) = divmod(above_id_offset, 2)
         return (chain_id, v_bit + V_OFFSET)
+
+
+def validate_low_s(s: int) -> None:
+    """Raises ValueError if a transaction signature ``s`` is above secp256k1n / 2."""
+    # EIP-2: transaction signatures with s > secp256k1n / 2 are invalid.
+    if s > SECPK1_N // 2:
+        raise ValueError(
+            "Invalid transaction signature: s must be at most secp256k1n / 2"
+        )
 
 
 def to_standard_signature_bytes(ethereum_signature_bytes: bytes) -> bytes:

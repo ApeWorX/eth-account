@@ -7,6 +7,9 @@ from eth_keyfile.keyfile import (
 from eth_keys import (
     keys,
 )
+from eth_keys.constants import (
+    SECPK1_N,
+)
 from eth_utils import (
     is_checksum_address,
     to_bytes,
@@ -24,6 +27,7 @@ from hypothesis import (
     given,
     strategies as st,
 )
+import rlp
 
 from eth_account import (
     Account,
@@ -299,6 +303,59 @@ def test_eth_account_recover_transaction_with_literal(acct):
     raw_tx = 0xF8640D843B9ACA00830E57E0945B2063246F2191F18F2675CEDB8B28102E957458018025A00C753084E5A8290219324C1A3A86D4064DED2D15979B1EA790734AAA2CEAAFC1A0229CA4538106819FD3A5509DD383E8FE4B731C6870339556A5C06FEB9CF330BB  # noqa: E501
     from_account = acct.recover_transaction(raw_tx)
     assert from_account == "0xFeC2079e80465cc8C687fFF9EE6386ca447aFec4"
+
+
+def _high_s_twin(raw_transaction):
+    # The other ECDSA solution for the same message: s' = n - s with the other
+    # parity. A legacy transaction stores the parity in v (27/28 or 35 + 2 *
+    # chain_id + parity), a typed transaction as y_parity.
+    raw = HexBytes(raw_transaction)
+    typed = raw[0] < 0xC0
+    fields = rlp.decode(raw[1:] if typed else raw)
+    v, s = to_int(fields[-3]), to_int(fields[-1])
+    v = v ^ 1 if typed else v + 1 if v % 2 else v - 1
+    fields[-3] = rlp.sedes.big_endian_int.serialize(v)
+    fields[-1] = rlp.sedes.big_endian_int.serialize(SECPK1_N - s)
+    return HexBytes(raw[:1] + rlp.encode(fields) if typed else rlp.encode(fields))
+
+
+HIGH_S_TEST_TXN = {
+    "to": "0xF0109fC8DF283027b6285cc889F5aA624EaC1F55",
+    "value": 1,
+    "gas": 21000,
+    "nonce": 0,
+}
+
+
+# EIP-2 makes a transaction signature with s > secp256k1n/2 invalid. EIP-155 and
+# typed transactions came after it, so they never carry one.
+@pytest.mark.parametrize(
+    "txn",
+    (
+        dict(HIGH_S_TEST_TXN, gasPrice=1, chainId=1),
+        dict(HIGH_S_TEST_TXN, maxFeePerGas=2, maxPriorityFeePerGas=1, chainId=1),
+    ),
+    ids=["eip155", "eip1559"],
+)
+def test_eth_account_recover_transaction_rejects_high_s(acct, txn):
+    signed = acct.sign_transaction(txn, PRIVATE_KEY_AS_HEXSTR)
+    assert signed.s <= SECPK1_N // 2
+    assert acct.recover_transaction(signed.raw_transaction) == ACCT_ADDRESS
+    with pytest.raises(
+        ValueError,
+        match=r"^Invalid transaction signature: s must be at most secp256k1n / 2$",
+    ):
+        acct.recover_transaction(_high_s_twin(signed.raw_transaction))
+
+
+# A transaction without a chain id may predate EIP-2, so its sender is recovered.
+def test_eth_account_recover_transaction_without_chain_id_allows_high_s(acct):
+    signed = acct.sign_transaction(
+        dict(HIGH_S_TEST_TXN, gasPrice=1), PRIVATE_KEY_AS_HEXSTR
+    )
+    assert (
+        acct.recover_transaction(_high_s_twin(signed.raw_transaction)) == ACCT_ADDRESS
+    )
 
 
 def test_eth_account_recover_message(acct):
