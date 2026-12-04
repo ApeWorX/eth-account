@@ -53,6 +53,22 @@ def is_int_or_prefixed_hexstr(val: Any) -> bool:
         return False
 
 
+def is_authorization_y_parity(val: Any) -> bool:
+    """
+    Returns true if 'val' fits the 8-bit ``y_parity`` of an EIP-7702 authorization.
+
+    A ``y_parity`` other than 0 or 1 leaves the transaction valid; only that
+    authorization has no authority and is skipped.
+    """
+    if not is_int_or_prefixed_hexstr(val):
+        return False
+    try:
+        y_parity = to_int(val) if is_integer(val) else to_int(hexstr=val)
+    except ValueError:
+        return False
+    return 0 <= y_parity < 2**8
+
+
 def is_empty_or_checksum_address(val: Any) -> bool:
     if val in VALID_EMPTY_ADDRESSES:
         return True
@@ -130,7 +146,7 @@ def is_rpc_structured_authorization_list(val: Any) -> bool:
             return False
         if y_parity is None:
             return False
-        if y_parity not in (0, 1, "0x0", "0x1"):
+        if not is_authorization_y_parity(y_parity):
             return False
         if signer_r is None:
             return False
@@ -165,7 +181,7 @@ def is_rlp_structured_authorization_list(val: Any) -> bool:
             return False
         if y_parity is None:
             return False
-        if y_parity not in ("0x0", "0x1", 0, 1):
+        if not is_authorization_y_parity(y_parity):
             return False
         if signer_r is None:
             return False

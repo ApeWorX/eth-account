@@ -6,6 +6,7 @@ from eth_keys.datatypes import (
 from hexbytes import (
     HexBytes,
 )
+import rlp
 
 from eth_account.datastructures import (
     SignedSetCodeAuthorization,
@@ -542,3 +543,32 @@ def test_decode_encode(test_case):
     # Re-encode.
     encoded = actual.encode()
     assert HexBytes(encoded) == HexBytes(raw_transaction)
+
+
+def _set_authorization_y_parity(raw_transaction, y_parity):
+    # A set code transaction holds its authorization list at index 9, and each
+    # authorization is [chain_id, address, nonce, y_parity, r, s].
+    raw = HexBytes(raw_transaction)
+    fields = rlp.decode(raw[1:])
+    fields[9][0][3] = rlp.sedes.big_endian_int.serialize(y_parity)
+    return HexBytes(raw[:1] + rlp.encode(fields))
+
+
+# EIP-7702 bounds an authorization y_parity by 2**8 only: a value other than 0 or
+# 1 leaves the transaction valid, and only that authorization is skipped.
+@pytest.mark.parametrize("y_parity", [2, 27, 28, 255])
+def test_decode_encode_authorization_y_parity_below_2_pow_8(y_parity):
+    raw_transaction = _set_authorization_y_parity(
+        TEST_CASES[11]["expected_raw_transaction"], y_parity
+    )
+    transaction = TypedTransaction.from_bytes(raw_transaction)
+    assert transaction.as_dict()["authorizationList"][0]["yParity"] == y_parity
+    assert HexBytes(transaction.encode()) == raw_transaction
+
+
+def test_decode_rejects_authorization_y_parity_of_2_pow_8():
+    raw_transaction = _set_authorization_y_parity(
+        TEST_CASES[11]["expected_raw_transaction"], 2**8
+    )
+    with pytest.raises(ValueError, match="authorization list"):
+        TypedTransaction.from_bytes(raw_transaction)
