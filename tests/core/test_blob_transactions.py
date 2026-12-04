@@ -10,6 +10,7 @@ from eth_utils import (
 from hexbytes import (
     HexBytes,
 )
+import rlp
 from toolz import (
     merge,
 )
@@ -317,3 +318,19 @@ def test_signed_tx_bytes_match_go_eth_kzg(test_name, blob_hex, expected_tx_hex):
     signed_tx = TEST_ACCT.sign_transaction(BLOB_TX_DICT, blobs=[blob_bytes])
     go_tx_bytes = to_bytes(hexstr=expected_tx_hex)
     assert signed_tx.raw_transaction == HexBytes(go_tx_bytes)
+
+
+@pytest.mark.parametrize("wrapper_version", (0, 2, 255))
+def test_deserialize_rejects_unknown_eip7594_wrapper_version(wrapper_version):
+    with open(ZERO_BLOB_EIP7594_SIGNED_PATH) as signed_tx_file:
+        signed_tx_bytes = HexBytes(signed_tx_file.read().strip())
+    wrapper = rlp.decode(signed_tx_bytes[1:])
+    # EIP-7594 sets the wrapper version to 1; only that byte changes here.
+    wrapper[1] = rlp.sedes.big_endian_int.serialize(wrapper_version)
+    encoded = HexBytes(b"\x03" + rlp.encode(wrapper))
+
+    with pytest.raises(
+        ValueError,
+        match=f"^Unsupported blob transaction wrapper version: {wrapper_version}$",
+    ):
+        BlobTransaction.from_bytes(encoded)
