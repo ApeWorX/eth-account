@@ -296,6 +296,13 @@ class BlobTransaction(_TypedTransactionImplementation):
                 dictionary = cls._signed_transaction_serializer.from_bytes(  # type: ignore  # noqa: E501
                     transaction_payload
                 ).as_dict()
+        else:
+            # EIP-7594 defines only wrapper version 1.
+            if dictionary["wrapper_version"] != cls.wrapper_version:
+                raise ValueError(
+                    "Unsupported blob transaction wrapper version: "
+                    f"{dictionary['wrapper_version']}"
+                )
 
         rpc_structured_dict = transaction_rlp_to_rpc_structure(dictionary)
         rpc_structured_dict["type"] = cls.transaction_type
