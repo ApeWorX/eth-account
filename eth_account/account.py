@@ -533,12 +533,15 @@ class Account(AccountLocalActions):
         if vrs is not None:
             v, r, s = map(hexstr_if_str(to_int), vrs)
             v_standard = to_standard_v(v)
-            signature_obj = self._keys.Signature(vrs=(v_standard, r, s))
+            signature_obj = self._keys.Signature(
+                vrs=(v_standard, r, s), backend=self._keys.backend
+            )
         elif signature is not None:
             signature_bytes = HexBytes(signature)
             signature_bytes_standard = to_standard_signature_bytes(signature_bytes)
             signature_obj = self._keys.Signature(
-                signature_bytes=signature_bytes_standard
+                signature_bytes=signature_bytes_standard,
+                backend=self._keys.backend,
             )
         else:
             raise TypeError("You must supply the vrs tuple or the signature bytes")
