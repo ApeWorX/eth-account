@@ -99,7 +99,11 @@ def test_bip32_testvectors(seed, path, key):
     assert HDPath(path).derive(bytes.fromhex(seed)).hex() == key
 
 
-@pytest.mark.parametrize("node_cls", (SoftNode, HardNode))
-def test_node_rejects_index_equal_to_2_to_31(node_cls):
+@pytest.mark.parametrize("node_name", ("SoftNode", "HardNode"))
+def test_node_rejects_index_equal_to_2_to_31(node_name):
+    from eth_utils import ValidationError
+    from eth_account.hdaccount import deterministic
+
+    node_cls = getattr(deterministic, node_name)
     with pytest.raises(ValidationError):
         node_cls(2**31)
