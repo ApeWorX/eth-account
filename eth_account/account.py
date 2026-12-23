@@ -62,11 +62,13 @@ from eth_account._utils.legacy_transactions import (
     vrs_from,
 )
 from eth_account._utils.signing import (
+    extract_chain_id,
     hash_of_signed_transaction,
     sign_message_hash,
     sign_transaction_dict,
     to_standard_signature_bytes,
     to_standard_v,
+    validate_low_s,
 )
 from eth_account._utils.validation import (
     validate_and_set_default_kdf,
@@ -569,10 +571,16 @@ class Account(AccountLocalActions):
             typed_transaction = TypedTransaction.from_bytes(txn_bytes)
             msg_hash = typed_transaction.hash()
             vrs = typed_transaction.vrs()
+            validate_low_s(vrs[2])
             return cast(ChecksumAddress, self._recover_hash(msg_hash, vrs=vrs))
 
         txn = Transaction.from_bytes(txn_bytes)
         msg_hash = hash_of_signed_transaction(txn)
+        # A transaction without a chain id may predate EIP-2, which made
+        # s > secp256k1n / 2 invalid, so only EIP-155 transactions are checked.
+        (chain_id, _v) = extract_chain_id(txn.v)
+        if chain_id is not None:
+            validate_low_s(txn.s)
         return cast(ChecksumAddress, self._recover_hash(msg_hash, vrs=vrs_from(txn)))
 
     def set_key_backend(self, backend: CoinCurveECCBackend | NativeECCBackend) -> None:
